@@ -6,16 +6,25 @@ Aucun serveur, aucune base de données : tout est **statique** et vos données r
 
 ## ✨ Fonctionnalités
 
+- 🔍 **Recherche LinkedIn intégrée** : mots-clés, ville, distance (km), date de publication → résultats importables en 1 clic
 - 🗂️ **Kanban à 4 étapes** : 📌 Nouvelles → 📨 Postulées → 🤝 Entretiens → 🗄️ Archivées
 - 🖱️ **Glisser-déposer** des offres entre colonnes (ou boutons ← →)
 - ➕ **Ajout / ✏️ édition** d'offre : titre, entreprise, ville, salaire, lien, notes
-- 🔍 **Recherche instantanée** (titre, entreprise, ville, salaire, notes)
+- 🔎 **Recherche instantanée** dans le kanban (titre, entreprise, ville, salaire, notes)
 - 📊 **Statistiques cliquables** par statut (filtre en un clic)
 - 💾 **Sauvegarde automatique** dans le navigateur (localStorage)
 - 📤 **Export / 📥 Import JSON** — sauvegardez et restaurez vos données portablement
 - 🌙 **Mode sombre / clair** (respecte aussi la préférence du système)
-- 🔗 Liens directs vers les offres + badge salaire + aperçu des notes
 - 📱 **Responsive** : colonnes en 1, 2 ou 4 selon l'écran
+
+### 🔍 Recherche LinkedIn — comment ça marche
+
+GitHub Pages étant un hébergement 100 % statique (pas de serveur), la recherche s'effectue **directement depuis le navigateur** vers l'API Guest de LinkedIn, via des **proxys CORS publics** (allorigins, corsproxy.io) essayés dans l'ordre.
+
+⚠️ **Limitations à connaître** :
+- Les résultats dépendent de la **disponibilité des proxys publics** (gratuits et non garantis) et de la **tolérance de LinkedIn** (rate-limiting, blocage d'IP de datacenters).
+- Si la recherche échoue ou renvoie 0 résultat, un message clair s'affiche — l'**ajout manuel** reste toujours disponible.
+- Les offres importées arrivent dans la colonne **📌 Nouvelles**, avec l'URL LinkedIn propre (`/jobs/view/{id}/`), et les doublons sont automatiquement ignorés.
 
 ## 🚀 Déploiement sur GitHub Pages
 

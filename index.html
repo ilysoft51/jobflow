@@ -33,6 +33,9 @@
                 <button id="themeToggle" class="icon-btn" title="Basculer mode clair / sombre" aria-label="Basculer le thème">
                     <i class="fa-solid fa-moon"></i>
                 </button>
+                <button id="linkedinBtn" class="btn-ghost" title="Rechercher des offres directement sur LinkedIn">
+                    <i class="fa-brands fa-linkedin"></i> Rechercher LinkedIn
+                </button>
                 <button id="addBtn" class="btn-primary">
                     <i class="fa-solid fa-plus"></i> Nouvelle offre
                 </button>
@@ -109,6 +112,58 @@
                     <button type="submit" class="btn-primary"><i class="fa-solid fa-check"></i> Enregistrer</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- ═══════════ Modale recherche LinkedIn ═══════════ -->
+    <div class="modal-backdrop" id="searchModalBackdrop" hidden>
+        <div class="modal search-modal" role="dialog" aria-modal="true" aria-labelledby="searchModalTitle">
+            <div class="modal-header">
+                <h2 id="searchModalTitle"><i class="fa-brands fa-linkedin search-title-icon"></i> Rechercher sur LinkedIn</h2>
+                <button type="button" class="icon-btn" id="searchModalClose" aria-label="Fermer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="searchForm" class="search-form" novalidate>
+                <div class="form-grid">
+                    <div class="field span-2">
+                        <label for="searchKeywords">Mot-clé / Métier <span class="req">*</span></label>
+                        <input type="text" id="searchKeywords" required placeholder="ex : Développeur Python, administrateur système..." autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="searchLocation">Ville / Région</label>
+                        <input type="text" id="searchLocation" placeholder="ex : Montpellier, France" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="searchDistance">Distance (km)</label>
+                        <input type="number" id="searchDistance" min="0" max="500" step="1" value="25" placeholder="25">
+                    </div>
+                    <div class="field span-2">
+                        <label for="searchDate">Date de publication</label>
+                        <select id="searchDate">
+                            <option value="">Toutes les périodes</option>
+                            <option value="r86400">Aujourd'hui (24 h)</option>
+                            <option value="r604800">1 semaine</option>
+                            <option value="r2592000">1 mois</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="search-actions">
+                    <button type="submit" class="btn-primary" id="searchSubmit">
+                        <i class="fa-solid fa-magnifying-glass"></i> <span id="searchSubmitText">Rechercher</span>
+                    </button>
+                    <span class="search-note"><i class="fa-solid fa-circle-info"></i> Résultats récupérés via un proxy CORS public — LinkedIn peut limiter l'accès.</span>
+                </div>
+            </form>
+
+            <div id="searchStatus" class="search-status" hidden></div>
+            <div id="searchResults" class="search-results" hidden></div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-ghost" id="searchAddAll"><i class="fa-solid fa-plus"></i> Ajouter tout</button>
+                <button type="button" class="btn-ghost" id="searchCancel">Fermer</button>
+            </div>
         </div>
     </div>
 

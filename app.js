@@ -376,7 +376,11 @@ document.getElementById('addBtn').addEventListener('click', () => openModal());
 document.getElementById('modalClose').addEventListener('click', closeModal);
 document.getElementById('modalCancel').addEventListener('click', closeModal);
 modalBackdrop.addEventListener('click', e => { if (e.target === modalBackdrop) closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modalBackdrop.hidden) closeModal(); });
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!modalBackdrop.hidden) closeModal();
+    else if (!searchModalBackdrop.hidden) searchModalBackdrop.hidden = true;
+});
 
 /* ─────────── Export / Import ─────────── */
 
@@ -441,6 +445,244 @@ document.getElementById('clearBtn').addEventListener('click', () => {
     saveOffers();
     renderBoard();
     toast('Toutes les offres ont été effacées', 'info');
+});
+
+/* ─────────── Recherche LinkedIn (via proxy CORS) ─────────── */
+
+const searchModalBackdrop = document.getElementById('searchModalBackdrop');
+const searchForm = document.getElementById('searchForm');
+const searchResultsEl = document.getElementById('searchResults');
+const searchStatusEl = document.getElementById('searchStatus');
+const searchSubmitBtn = document.getElementById('searchSubmit');
+const searchSubmitText = document.getElementById('searchSubmitText');
+const searchAddAllBtn = document.getElementById('searchAddAll');
+
+// Proxies CORS publics essayés dans l'ordre (le premier qui répond gagne)
+// Chaque entrée sait comment extraire le texte brut de sa réponse.
+const SEARCH_PROXIES = [
+    { url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`,
+      parse: async res => (await res.json()).contents },
+    { url: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+      parse: async res => res.text() },
+    { url: u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+      parse: async res => res.text() },
+];
+
+let searchResults = [];   // résultats courants
+let addedSearchIds = new Set(); // urls déjà ajoutées au kanban
+
+function linkedinSearchUrl(keywords, location, distance, fTpr) {
+    const params = new URLSearchParams({
+        keywords,
+        location: location || '',
+        distance: String(distance || 25),
+        start: '0',
+    });
+    if (fTpr) params.set('f_TPR', fTpr);
+    return `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
+}
+
+async function fetchViaProxies(targetUrl) {
+    let lastError = null;
+    for (const proxy of SEARCH_PROXIES) {
+        try {
+            const res = await fetch(proxy.url(targetUrl));
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const text = await proxy.parse(res);
+            if (typeof text === 'string' && text.trim().length > 50) return text;
+            throw new Error('Réponse vide');
+        } catch (err) {
+            lastError = err;
+        }
+    }
+    throw lastError || new Error('Aucun proxy disponible');
+}
+
+function parseLinkedInResults(htmlText) {
+    const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+    const results = [];
+    doc.querySelectorAll('li').forEach(card => {
+        const titleEl = card.querySelector('h3.base-search-card__title');
+        const linkEl = card.querySelector('a.base-card__full-link');
+        if (!titleEl || !linkEl) return;
+
+        const urnEl = card.querySelector('div.base-card');
+        let jobId = null;
+        if (urnEl && urnEl.dataset.entityUrn) {
+            const m = urnEl.dataset.entityUrn.match(/urn:li:jobPosting:(\d+)/);
+            if (m) jobId = m[1];
+        }
+        if (!jobId) return;
+
+        const companyEl = card.querySelector('h4.base-search-card__subtitle');
+        const locEl = card.querySelector('span.job-search-card__location');
+        const timeEl = card.querySelector('time');
+
+        results.push({
+            jobId,
+            title: titleEl.textContent.trim(),
+            company: companyEl ? companyEl.textContent.trim() : 'Inconnu',
+            location: locEl ? locEl.textContent.trim() : '',
+            datePosted: timeEl && timeEl.getAttribute('datetime') ? timeEl.getAttribute('datetime') : '',
+            url: `https://www.linkedin.com/jobs/view/${jobId}/`,
+        });
+    });
+    return results;
+}
+
+function setSearchStatus(type, message) {
+    searchStatusEl.hidden = !message;
+    searchStatusEl.className = `search-status ${type}`;
+    if (message) {
+        searchStatusEl.innerHTML = type === 'loading'
+            ? `<span class="spinner"></span><span>${escapeHtml(message)}</span>`
+            : `<i class="fa-solid ${type === 'error' ? 'fa-triangle-exclamation' : 'fa-inbox'}"></i><span>${escapeHtml(message)}</span>`;
+    }
+}
+
+function renderSearchResults() {
+    const fresh = searchResults.filter(r => !addedSearchIds.has(r.url));
+    searchResultsEl.hidden = searchResults.length === 0;
+    if (searchResults.length === 0) return;
+
+    searchResultsEl.innerHTML = searchResults.map((r, i) => {
+        const alreadyAdded = addedSearchIds.has(r.url);
+        const dateHtml = r.datePosted ? `<span><i class="fa-regular fa-calendar"></i>${escapeHtml(r.datePosted.slice(0, 10))}</span>` : '';
+        return `
+        <div class="result-item">
+            <div class="result-info">
+                <div class="result-title">${escapeHtml(r.title)}</div>
+                <div class="result-meta">
+                    <span class="result-company"><i class="fa-solid fa-building"></i>${escapeHtml(r.company)}</span>
+                    ${r.location ? `<span><i class="fa-solid fa-location-dot"></i>${escapeHtml(r.location)}</span>` : ''}
+                    ${dateHtml}
+                </div>
+            </div>
+            <button type="button" class="result-add ${alreadyAdded ? 'added' : ''}" data-idx="${i}"
+                    ${alreadyAdded ? 'disabled' : ''}>
+                <i class="fa-solid ${alreadyAdded ? 'fa-check' : 'fa-plus'}"></i>
+                ${alreadyAdded ? 'Ajoutée' : 'Ajouter'}
+            </button>
+        </div>`;
+    }).join('');
+
+    searchResultsEl.querySelectorAll('.result-add:not(.added)').forEach(btn => {
+        btn.addEventListener('click', () => addSearchResult(Number(btn.dataset.idx)));
+    });
+}
+
+function addSearchResult(index) {
+    const result = searchResults[index];
+    if (!result || addedSearchIds.has(result.url)) return;
+
+    // Évite les doublons déjà présents dans le kanban
+    if (offers.some(o => o.url && o.url === result.url)) {
+        addedSearchIds.add(result.url);
+        renderSearchResults();
+        toast('Cette offre est déjà dans votre kanban', 'info');
+        return;
+    }
+
+    offers.unshift({
+        id: crypto.randomUUID(),
+        title: result.title,
+        company: result.company,
+        location: result.location,
+        salary: '',
+        url: result.url,
+        notes: `Importée depuis LinkedIn le ${new Date().toLocaleDateString('fr-FR')}`,
+        status: 'nouvelle',
+        createdAt: Date.now(),
+    });
+    addedSearchIds.add(result.url);
+    saveOffers();
+    renderBoard();
+    renderSearchResults();
+    toast(`« ${result.title} » ajoutée aux Nouvelles`, 'success');
+}
+
+async function runLinkedInSearch() {
+    const keywords = document.getElementById('searchKeywords').value.trim();
+    const location = document.getElementById('searchLocation').value.trim();
+    const distance = document.getElementById('searchDistance').value;
+    const fTpr = document.getElementById('searchDate').value;
+
+    if (!keywords) {
+        toast('Saisissez un mot-clé / métier', 'error');
+        return;
+    }
+
+    searchSubmitBtn.disabled = true;
+    searchSubmitText.textContent = 'Recherche en cours...';
+    setSearchStatus('loading', 'Recherche sur LinkedIn (via proxy CORS)...');
+    searchResultsEl.hidden = true;
+    searchResults = [];
+    addedSearchIds = new Set();
+
+    try {
+        const url = linkedinSearchUrl(keywords, location, distance, fTpr);
+        const html = await fetchViaProxies(url);
+        searchResults = parseLinkedInResults(html);
+
+        // Marque comme déjà ajoutées les offres présentes dans le kanban
+        offers.forEach(o => { if (o.url) addedSearchIds.add(o.url); });
+
+        if (searchResults.length === 0) {
+            setSearchStatus('empty', 'Aucun résultat trouvé. LinkedIn a peut-être bloqué l’accès, ou aucun poste ne correspond à ces critères.');
+        } else {
+            setSearchStatus('', '');
+            renderSearchResults();
+            toast(`${searchResults.length} offre(s) trouvée(s) sur LinkedIn`, 'success');
+        }
+    } catch (err) {
+        console.error('Erreur de recherche LinkedIn :', err);
+        setSearchStatus('error', 'Impossible de contacter LinkedIn via les proxys CORS (bloqué ou indisponible). Réessayez plus tard, ou ajoutez les offres manuellement.');
+    } finally {
+        searchSubmitBtn.disabled = false;
+        searchSubmitText.textContent = 'Rechercher';
+    }
+}
+
+// Ouverture / fermeture de la modale de recherche
+document.getElementById('linkedinBtn').addEventListener('click', () => {
+    searchModalBackdrop.hidden = false;
+    document.getElementById('searchKeywords').focus();
+});
+document.getElementById('searchModalClose').addEventListener('click', () => { searchModalBackdrop.hidden = true; });
+document.getElementById('searchCancel').addEventListener('click', () => { searchModalBackdrop.hidden = true; });
+searchModalBackdrop.addEventListener('click', e => { if (e.target === searchModalBackdrop) searchModalBackdrop.hidden = true; });
+
+searchForm.addEventListener('submit', e => {
+    e.preventDefault();
+    runLinkedInSearch();
+});
+
+searchAddAllBtn.addEventListener('click', () => {
+    const pending = searchResults.filter(r => !addedSearchIds.has(r.url));
+    if (pending.length === 0) { toast('Aucun nouveau résultat à ajouter', 'info'); return; }
+    // Ajoute une copie : on ré-indexe au fur et à mesure
+    [...pending].forEach(r => {
+        if (offers.some(o => o.url && o.url === r.url)) {
+            addedSearchIds.add(r.url);
+            return;
+        }
+        offers.unshift({
+            id: crypto.randomUUID(),
+            title: r.title,
+            company: r.company,
+            location: r.location,
+            salary: '',
+            url: r.url,
+            notes: `Importée depuis LinkedIn le ${new Date().toLocaleDateString('fr-FR')}`,
+            status: 'nouvelle',
+            createdAt: Date.now(),
+        });
+        addedSearchIds.add(r.url);
+    });
+    saveOffers();
+    renderBoard();
+    renderSearchResults();
+    toast(`${pending.length} offre(s) ajoutée(s) aux Nouvelles`, 'success');
 });
 
 /* ─────────── Recherche & thème ─────────── */
