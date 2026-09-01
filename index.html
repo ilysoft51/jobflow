@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="JobFlow — Tableau de bord kanban pour suivre vos candidatures d'emploi. Simple, beau et gratuit.">
+    <title>JobFlow — Suivi de candidatures</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💼</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- ═══════════ Barre supérieure ═══════════ -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-logo"><i class="fa-solid fa-briefcase"></i></div>
+                <div class="brand-text">
+                    <h1>JobFlow</h1>
+                    <p>Suivi de candidatures</p>
+                </div>
+            </div>
+
+            <div class="topbar-actions">
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="search" id="searchInput" placeholder="Rechercher titre, entreprise, ville..." autocomplete="off">
+                </div>
+                <button id="themeToggle" class="icon-btn" title="Basculer mode clair / sombre" aria-label="Basculer le thème">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+                <button id="addBtn" class="btn-primary">
+                    <i class="fa-solid fa-plus"></i> Nouvelle offre
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══════════ Statistiques ═══════════ -->
+    <section class="stats" id="statsRow" aria-label="Statistiques"></section>
+
+    <!-- ═══════════ Plateau kanban ═══════════ -->
+    <main class="board" id="board" aria-label="Plateau de candidatures"></main>
+
+    <!-- ═══════════ Pied de page ═══════════ -->
+    <footer class="footer">
+        <div class="footer-inner">
+            <span class="footer-hint">
+                <i class="fa-solid fa-hard-drive"></i> Sauvegarde automatique dans ce navigateur
+            </span>
+            <div class="footer-actions">
+                <button id="exportBtn" class="btn-ghost" title="Télécharger une sauvegarde JSON">
+                    <i class="fa-solid fa-file-export"></i> Exporter
+                </button>
+                <button id="importBtn" class="btn-ghost" title="Restaurer depuis un fichier JSON">
+                    <i class="fa-solid fa-file-import"></i> Importer
+                </button>
+                <input type="file" id="importFile" accept="application/json,.json" hidden>
+                <button id="clearBtn" class="btn-danger-ghost" title="Supprimer toutes les offres">
+                    <i class="fa-solid fa-trash-can"></i> Tout effacer
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ═══════════ Modale ajout / édition ═══════════ -->
+    <div class="modal-backdrop" id="modalBackdrop" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+            <div class="modal-header">
+                <h2 id="modalTitle">Nouvelle offre</h2>
+                <button type="button" class="icon-btn" id="modalClose" aria-label="Fermer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="offerForm" novalidate>
+                <input type="hidden" id="fieldId">
+                <div class="form-grid">
+                    <div class="field span-2">
+                        <label for="fieldTitle">Titre du poste <span class="req">*</span></label>
+                        <input type="text" id="fieldTitle" required placeholder="ex : Développeur Full-Stack" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="fieldCompany">Entreprise <span class="req">*</span></label>
+                        <input type="text" id="fieldCompany" required placeholder="ex : Acme Corp" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="fieldLocation">Ville</label>
+                        <input type="text" id="fieldLocation" placeholder="ex : Montpellier, France" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="fieldSalary">Salaire</label>
+                        <input type="text" id="fieldSalary" placeholder="ex : 45 000 € / an" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label for="fieldUrl">Lien de l'offre</label>
+                        <input type="url" id="fieldUrl" placeholder="https://www.linkedin.com/jobs/view/..." autocomplete="off">
+                    </div>
+                    <div class="field span-2">
+                        <label for="fieldNotes">Notes</label>
+                        <textarea id="fieldNotes" rows="3" placeholder="Contact, relance, date d'entretien, remarques..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-ghost" id="modalCancel">Annuler</button>
+                    <button type="submit" class="btn-primary"><i class="fa-solid fa-check"></i> Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ═══════════ Notifications ═══════════ -->
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
