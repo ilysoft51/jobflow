@@ -671,6 +671,13 @@ input, textarea, select { font-family: inherit; }
     padding-right: 4px;
 }
 
+/* IMPORTANT : display:flex ci-dessus écrase l'attribut hidden du HTML,
+   il faut donc le neutraliser explicitement pour ces deux éléments */
+.search-status[hidden],
+.search-results[hidden] {
+    display: none;
+}
+
 .search-results::-webkit-scrollbar { width: 8px; }
 .search-results::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
 

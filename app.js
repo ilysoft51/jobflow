@@ -628,6 +628,9 @@ function setSearchStatus(type, message) {
         searchStatusEl.innerHTML = type === 'loading'
             ? `<span class="spinner"></span><span>${escapeHtml(message)}</span>`
             : `<i class="fa-solid ${type === 'error' ? 'fa-triangle-exclamation' : 'fa-inbox'}"></i><span>${escapeHtml(message)}</span>`;
+    } else {
+        // Vide le contenu (spinner...) pour qu'il ne reste pas visible si le CSS échouait
+        searchStatusEl.innerHTML = '';
     }
 }
 
