@@ -128,18 +128,27 @@
             <form id="searchForm" class="search-form" novalidate>
                 <div class="form-grid">
                     <div class="field span-2">
+                        <label for="searchSource">Source des offres</label>
+                        <select id="searchSource">
+                            <option value="linkedin">LinkedIn (via proxy CORS)</option>
+                            <option value="remotive">Remotive — offres à distance</option>
+                            <option value="arbeitnow">Arbeitnow — offres en Europe</option>
+                            <option value="jobicy">Jobicy — offres à distance</option>
+                        </select>
+                    </div>
+                    <div class="field span-2">
                         <label for="searchKeywords">Mot-clé / Métier <span class="req">*</span></label>
                         <input type="text" id="searchKeywords" required placeholder="ex : Développeur Python, administrateur système..." autocomplete="off">
                     </div>
-                    <div class="field">
+                    <div class="field" id="linkedinOnly-location">
                         <label for="searchLocation">Ville / Région</label>
                         <input type="text" id="searchLocation" placeholder="ex : Montpellier, France" autocomplete="off">
                     </div>
-                    <div class="field">
+                    <div class="field" id="linkedinOnly-distance">
                         <label for="searchDistance">Distance (km)</label>
                         <input type="number" id="searchDistance" min="0" max="500" step="1" value="25" placeholder="25">
                     </div>
-                    <div class="field span-2">
+                    <div class="field span-2" id="linkedinOnly-date">
                         <label for="searchDate">Date de publication</label>
                         <select id="searchDate">
                             <option value="">Toutes les périodes</option>
@@ -153,7 +162,7 @@
                     <button type="submit" class="btn-primary" id="searchSubmit">
                         <i class="fa-solid fa-magnifying-glass"></i> <span id="searchSubmitText">Rechercher</span>
                     </button>
-                    <span class="search-note"><i class="fa-solid fa-circle-info"></i> Résultats récupérés via un proxy CORS public — LinkedIn peut limiter l'accès.</span>
+                    <span class="search-note"><i class="fa-solid fa-circle-info"></i> LinkedIn passe par un proxy CORS public (parfois instable) ; les autres sources appellent directement leur API gratuite.</span>
                 </div>
             </form>
 

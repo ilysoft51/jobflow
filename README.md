@@ -17,14 +17,21 @@ Aucun serveur, aucune base de données : tout est **statique** et vos données r
 - 🌙 **Mode sombre / clair** (respecte aussi la préférence du système)
 - 📱 **Responsive** : colonnes en 1, 2 ou 4 selon l'écran
 
-### 🔍 Recherche LinkedIn — comment ça marche
+### 🔍 Recherche d'offres — comment ça marche
 
-GitHub Pages étant un hébergement 100 % statique (pas de serveur), la recherche s'effectue **directement depuis le navigateur** vers l'API Guest de LinkedIn, via des **proxys CORS publics** (allorigins, corsproxy.io) essayés dans l'ordre.
+GitHub Pages étant un hébergement 100 % statique (pas de serveur), la recherche s'effectue **directement depuis le navigateur**. Quatre sources sont proposées :
+
+| Source | Accès | Particularités |
+|---|---|---|
+| **LinkedIn** | via **proxys CORS publics** (allorigins, corsproxy.io, avec tentatives multiples) | Filtres complets (ville, distance, date) — **fragile** : dépend de la disponibilité des proxys et de la tolérance de LinkedIn |
+| **Remotive** | API directe (CORS autorisé) | Offres à distance, salaire, recherche par mot-clé |
+| **Arbeitnow** | API directe (CORS autorisé) | Offres principalement en Europe/Allemagne |
+| **Jobicy** | API directe (CORS autorisé) | Offres à distance, salaire min/max |
 
 ⚠️ **Limitations à connaître** :
-- Les résultats dépendent de la **disponibilité des proxys publics** (gratuits et non garantis) et de la **tolérance de LinkedIn** (rate-limiting, blocage d'IP de datacenters).
-- Si la recherche échoue ou renvoie 0 résultat, un message clair s'affiche — l'**ajout manuel** reste toujours disponible.
-- Les offres importées arrivent dans la colonne **📌 Nouvelles**, avec l'URL LinkedIn propre (`/jobs/view/{id}/`), et les doublons sont automatiquement ignorés.
+- LinkedIn passe par des proxys publics **gratuits et non garantis** : il peut échouer ou renvoyer 0 résultat selon l'heure et le blocage de LinkedIn — dans ce cas, **changez de source** (Remotive, Arbeitnow, Jobicy) ou ajoutez manuellement.
+- Les autres sources appellent directement leur API : **fiables**, mais avec leurs propres couvertures géographiques.
+- Chaque résultat est **badgé avec sa source**, les doublons sont automatiquement ignorés, et les offres importées arrivent dans la colonne **📌 Nouvelles** avec l'URL d'origine.
 
 ## 🚀 Déploiement sur GitHub Pages
 

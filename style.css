@@ -515,6 +515,22 @@ input, textarea, select { font-family: inherit; }
 
 .field input::placeholder, .field textarea::placeholder { color: var(--text-faint); }
 
+.field[hidden] { display: none; }
+
+.result-source {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 2px 7px;
+    margin-right: 7px;
+    vertical-align: 1px;
+    white-space: nowrap;
+}
+
 .modal-footer {
     display: flex;
     justify-content: flex-end;
