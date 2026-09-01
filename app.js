@@ -470,6 +470,12 @@ const SEARCH_PROXIES = [
 
 let searchResults = [];   // résultats courants
 let addedSearchIds = new Set(); // urls déjà ajoutées au kanban
+let searchInFlight = false; // vrai tant qu'une recherche est en cours
+
+// Délais d'expiration (ms) — évitent de rester bloqué si un proxy ne répond pas
+// (surchargeables via window.__JOBFLOW_* pour les tests)
+const SEARCH_ATTEMPT_TIMEOUT_MS = window.__JOBFLOW_ATTEMPT_TIMEOUT__ || 10000; // par proxy
+const SEARCH_OVERALL_TIMEOUT_MS = window.__JOBFLOW_OVERALL_TIMEOUT__ || 30000; // pour toute la recherche
 
 function linkedinSearchUrl(keywords, location, distance, fTpr) {
     const params = new URLSearchParams({
@@ -482,17 +488,26 @@ function linkedinSearchUrl(keywords, location, distance, fTpr) {
     return `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
 }
 
-async function fetchViaProxies(targetUrl) {
+async function fetchViaProxies(targetUrl, overallSignal) {
     let lastError = null;
     for (const proxy of SEARCH_PROXIES) {
+        const controller = new AbortController();
+        const onOverallAbort = () => controller.abort();
+        // Délai d'expiration pour CETTE tentative : si le proxy ne répond pas,
+        // on passe au suivant au lieu de rester bloqué indéfiniment.
+        const timer = setTimeout(() => controller.abort(), SEARCH_ATTEMPT_TIMEOUT_MS);
+        if (overallSignal) overallSignal.addEventListener('abort', onOverallAbort);
         try {
-            const res = await fetch(proxy.url(targetUrl));
+            const res = await fetch(proxy.url(targetUrl), { signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const text = await proxy.parse(res);
             if (typeof text === 'string' && text.trim().length > 50) return text;
             throw new Error('Réponse vide');
         } catch (err) {
             lastError = err;
+        } finally {
+            clearTimeout(timer);
+            if (overallSignal) overallSignal.removeEventListener('abort', onOverallAbort);
         }
     }
     throw lastError || new Error('Aucun proxy disponible');
@@ -612,6 +627,12 @@ async function runLinkedInSearch() {
         return;
     }
 
+    if (searchInFlight) {
+        toast('Une recherche est déjà en cours, patientez...', 'info');
+        return;
+    }
+
+    searchInFlight = true;
     searchSubmitBtn.disabled = true;
     searchSubmitText.textContent = 'Recherche en cours...';
     setSearchStatus('loading', 'Recherche sur LinkedIn (via proxy CORS)...');
@@ -619,9 +640,13 @@ async function runLinkedInSearch() {
     searchResults = [];
     addedSearchIds = new Set();
 
+    // Sécurité globale : quoi qu'il arrive, la recherche se termine (max 30 s)
+    const overall = new AbortController();
+    const overallTimer = setTimeout(() => overall.abort(), SEARCH_OVERALL_TIMEOUT_MS);
+
     try {
         const url = linkedinSearchUrl(keywords, location, distance, fTpr);
-        const html = await fetchViaProxies(url);
+        const html = await fetchViaProxies(url, overall.signal);
         searchResults = parseLinkedInResults(html);
 
         // Marque comme déjà ajoutées les offres présentes dans le kanban
@@ -636,8 +661,14 @@ async function runLinkedInSearch() {
         }
     } catch (err) {
         console.error('Erreur de recherche LinkedIn :', err);
-        setSearchStatus('error', 'Impossible de contacter LinkedIn via les proxys CORS (bloqué ou indisponible). Réessayez plus tard, ou ajoutez les offres manuellement.');
+        if (err && err.name === 'AbortError') {
+            setSearchStatus('error', 'La recherche a expiré (30 s) : les proxys CORS publics sont lents ou indisponibles. Fermez puis rouvrez la fenêtre pour réessayer.');
+        } else {
+            setSearchStatus('error', 'Impossible de contacter LinkedIn via les proxys CORS (bloqué ou indisponible). Réessayez plus tard, ou ajoutez les offres manuellement.');
+        }
     } finally {
+        clearTimeout(overallTimer);
+        searchInFlight = false;
         searchSubmitBtn.disabled = false;
         searchSubmitText.textContent = 'Rechercher';
     }
@@ -645,6 +676,11 @@ async function runLinkedInSearch() {
 
 // Ouverture / fermeture de la modale de recherche
 document.getElementById('linkedinBtn').addEventListener('click', () => {
+    // Réinitialise l'interface si une recherche précédente est restée bloquée
+    // (bouton désactivé, statut « en cours ») — corrige le bug de blocage.
+    searchSubmitBtn.disabled = false;
+    searchSubmitText.textContent = 'Rechercher';
+    if (!searchInFlight) setSearchStatus('', '');
     searchModalBackdrop.hidden = false;
     document.getElementById('searchKeywords').focus();
 });
