@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <meta name="description" content="JobFlow — Tableau de bord kanban pour suivre vos candidatures d'emploi. Simple, beau et gratuit.">
     <title>JobFlow — Suivi de candidatures</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💼</text></svg>">
@@ -162,7 +163,10 @@
                     <button type="submit" class="btn-primary" id="searchSubmit">
                         <i class="fa-solid fa-magnifying-glass"></i> <span id="searchSubmitText">Rechercher</span>
                     </button>
-                    <span class="search-note"><i class="fa-solid fa-circle-info"></i> LinkedIn passe par un proxy CORS public (parfois instable) ; les autres sources appellent directement leur API gratuite.</span>
+                    <button type="button" class="btn-ghost" id="searchOpenLinkedIn" title="Ouvrir la recherche LinkedIn officielle dans un nouvel onglet">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Ouvrir sur LinkedIn
+                    </button>
+                    <span class="search-note"><i class="fa-solid fa-circle-info"></i> LinkedIn est lu via un proxy CORS (fragile, et les proxys publics tombent souvent). « Ouvrir sur LinkedIn » marche toujours.</span>
                 </div>
             </form>
 

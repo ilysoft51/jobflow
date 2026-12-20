@@ -13,7 +13,7 @@ const THEME_KEY = 'jobflow.theme';
 
 // Les 4 étapes du pipeline
 const STATUSES = {
-    nouvelle:  { label: 'Nouvelles',   icon: 'fa-sparkles',            color: '#3b82f6', next: 'postulee' },
+    nouvelle:  { label: 'Nouvelles',   icon: 'fa-wand-magic-sparkles', color: '#3b82f6', next: 'postulee' },
     postulee:  { label: 'Postulées',   icon: 'fa-paper-plane',         color: '#f59e0b', next: 'entretien' },
     entretien: { label: 'Entretiens',  icon: 'fa-handshake',           color: '#8b5cf6', next: 'archivee' },
     archivee:  { label: 'Archivées',   icon: 'fa-box-archive',         color: '#64748b', next: null },
@@ -39,7 +39,7 @@ function loadOffers() {
         return parsed
             .filter(o => o && typeof o === 'object' && o.title && o.company)
             .map(o => ({
-                id: o.id || crypto.randomUUID(),
+                id: String(o.id || newId()),
                 title: String(o.title),
                 company: String(o.company),
                 location: o.location || '',
@@ -94,6 +94,55 @@ function getDomain(url) {
     catch { return ''; }
 }
 
+// Identifiant unique — crypto.randomUUID() n'existe pas partout
+// (vieux navigateurs, contextes non sécurisés type file://)
+function newId() {
+    try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+    } catch { /* on retombe sur le fallback */ }
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+// Clé de comparaison d'URL : ignore les paramètres de tracking et ramène
+// les liens LinkedIn à leur forme canonique (.../jobs/view/<id>/)
+function canonicalUrl(url) {
+    const raw = normalizeUrl(url);
+    if (!raw) return '';
+    try {
+        const u = new URL(raw);
+        const isLinkedIn = /(^|\.)linkedin\.com$/i.test(u.hostname);
+        if (isLinkedIn) {
+            const m = u.pathname.match(/\/jobs\/view\/(?:.*-)?(\d+)/);
+            if (m) return `https://www.linkedin.com/jobs/view/${m[1]}/`;
+        }
+        const junk = /^(utm_.*|trk|trackingId|refId|position|pageNum|originalSubdomain|ebpf)$/i;
+        [...u.searchParams.keys()].forEach(k => { if (junk.test(k)) u.searchParams.delete(k); });
+        u.hash = '';
+        return u.toString();
+    } catch { return raw; }
+}
+
+// Certaines API (Remotive, Arbeitnow) ignorent le paramètre `search` : on
+// refiltre donc côté client, en comparant sans tenir compte des accents.
+function stripAccents(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function filterByKeywords(list, keywords) {
+    const words = stripAccents(keywords).split(/[^a-z0-9+#.]+/).filter(w => w.length > 2);
+    if (!words.length || !Array.isArray(list)) return list;
+    const scored = [];
+    list.forEach(job => {
+        const hay = stripAccents([job.title, job.company, job.location, job.tags, job.salary].filter(Boolean).join(' '));
+        const score = words.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+        if (score > 0) scored.push({ job, score });
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map(x => x.job);
+}
+
 /* ─────────── Notifications ─────────── */
 
 function toast(message, type = 'info') {
@@ -119,7 +168,7 @@ function renderStats() {
 
     const total = offers.length;
     const cards = [
-        { key: 'nouvelle',  value: counts.nouvelle,  label: 'Nouvelles',  icon: 'fa-sparkles',     bg: 'linear-gradient(135deg,#3b82f6,#2563eb)' },
+        { key: 'nouvelle',  value: counts.nouvelle,  label: 'Nouvelles',  icon: 'fa-wand-magic-sparkles', bg: 'linear-gradient(135deg,#3b82f6,#2563eb)' },
         { key: 'postulee',  value: counts.postulee,  label: 'Postulées',  icon: 'fa-paper-plane',  bg: 'linear-gradient(135deg,#f59e0b,#d97706)' },
         { key: 'entretien', value: counts.entretien, label: 'Entretiens', icon: 'fa-handshake',    bg: 'linear-gradient(135deg,#8b5cf6,#7c3aed)' },
         { key: 'total',     value: total,            label: 'Total',      icon: 'fa-layer-group',  bg: 'linear-gradient(135deg,#0ea5e9,#0284c7)' },
@@ -208,7 +257,7 @@ function cardHtml(o, statusKey) {
         : '';
 
     return `
-    <article class="card" draggable="true" data-id="${o.id}">
+    <article class="card" draggable="true" data-id="${escapeHtml(o.id)}">
         <h3 class="card-title">${escapeHtml(o.title)}</h3>
         <div class="card-company"><i class="fa-solid fa-building" style="width:13px;margin-right:6px;font-size:11px;opacity:.7"></i>${escapeHtml(o.company)}</div>
         <div class="card-meta">
@@ -220,13 +269,13 @@ function cardHtml(o, statusKey) {
         <div class="card-footer">
             <span class="card-date"><i class="fa-solid fa-flag"></i>${cfg.label}</span>
             <div class="card-actions">
-                <button class="mini-btn ${prev ? '' : 'disabled'}" data-act="prev" data-id="${o.id}"
+                <button class="mini-btn ${prev ? '' : 'disabled'}" data-act="prev" data-id="${escapeHtml(o.id)}"
                         title="Déplacer vers « ${prev ? STATUSES[prev].label : ''} »"><i class="fa-solid fa-chevron-left"></i></button>
-                <button class="mini-btn ${next ? '' : 'disabled'}" data-act="next" data-id="${o.id}"
+                <button class="mini-btn ${next ? '' : 'disabled'}" data-act="next" data-id="${escapeHtml(o.id)}"
                         title="Déplacer vers « ${next ? STATUSES[next].label : ''} »"><i class="fa-solid fa-chevron-right"></i></button>
                 ${linkHtml}
-                <button class="mini-btn" data-act="edit" data-id="${o.id}" title="Modifier"><i class="fa-solid fa-pen"></i></button>
-                <button class="mini-btn danger" data-act="delete" data-id="${o.id}" title="Supprimer"><i class="fa-solid fa-trash-can"></i></button>
+                <button class="mini-btn" data-act="edit" data-id="${escapeHtml(o.id)}" title="Modifier"><i class="fa-solid fa-pen"></i></button>
+                <button class="mini-btn danger" data-act="delete" data-id="${escapeHtml(o.id)}" title="Supprimer"><i class="fa-solid fa-trash-can"></i></button>
             </div>
         </div>
     </article>`;
@@ -358,7 +407,7 @@ offerForm.addEventListener('submit', e => {
         toast('Offre mise à jour', 'success');
     } else {
         offers.unshift({
-            id: crypto.randomUUID(),
+            id: newId(),
             status: 'nouvelle',
             createdAt: Date.now(),
             ...data,
@@ -410,17 +459,23 @@ document.getElementById('importFile').addEventListener('change', e => {
             if (!Array.isArray(incoming)) throw new Error('Format invalide');
 
             const existingIds = new Set(offers.map(o => o.id));
+            const existingUrls = new Set(offers.filter(o => o.url).map(o => canonicalUrl(o.url)));
             let added = 0;
             incoming.forEach(raw => {
-                if (!raw || !raw.title || !raw.company || existingIds.has(raw.id)) return;
-                existingIds.add(raw.id);
+                if (!raw || !raw.title || !raw.company) return;
+                const id = String(raw.id || newId());
+                const url = raw.url || '';
+                const urlKey = url ? canonicalUrl(url) : '';
+                if (existingIds.has(id) || (urlKey && existingUrls.has(urlKey))) return;
+                existingIds.add(id);
+                if (urlKey) existingUrls.add(urlKey);
                 offers.push({
-                    id: raw.id || crypto.randomUUID(),
+                    id,
                     title: String(raw.title),
                     company: String(raw.company),
                     location: raw.location || '',
                     salary: raw.salary || '',
-                    url: raw.url || '',
+                    url,
                     notes: raw.notes || '',
                     status: STATUSES[raw.status] ? raw.status : 'nouvelle',
                     createdAt: raw.createdAt || Date.now(),
@@ -457,20 +512,41 @@ const searchSubmitBtn = document.getElementById('searchSubmit');
 const searchSubmitText = document.getElementById('searchSubmitText');
 const searchAddAllBtn = document.getElementById('searchAddAll');
 
-// Proxies CORS publics essayés dans l'ordre (le premier qui répond gagne)
-// Chaque entrée sait comment extraire le texte brut de sa réponse.
-const SEARCH_PROXIES = [
-    { url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`,
-      parse: async res => (await res.json()).contents },
-    { url: u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-      parse: async res => res.text() },
-    { url: u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
-      parse: async res => res.text() },
-];
+/* ─────────── Proxys CORS ───────────
+   LinkedIn n'envoie pas d'en-tête CORS : un navigateur ne peut pas lire sa
+   réponse, il faut donc passer par un proxy.
 
-// Nombre de passages complets sur la liste de proxys (les proxys publics
-// échouent souvent au 1er essai mais répondent au 2e)
-const SEARCH_RETRIES = 2;
+   ⚠️ Les proxys publics gratuits sont une mauvaise dépendance :
+     • corsproxy.io exige désormais une clé API (HTTP 401) ;
+     • allorigins répond quand il veut (souvent > 15 s, parfois 502/522).
+
+   → Le montage fiable est VOTRE proxy : un Cloudflare Worker gratuit
+     (100 000 requêtes/jour). Voir proxy/cloudflare-worker.js + README.
+     Collez son URL ci-dessous et il est essayé en premier.
+
+   → Sans compte, gardez l'app servie par le serveur local du projet
+     (node proxy/local-proxy.mjs → http://127.0.0.1:8787) : le proxy
+     same-origin « proxy local » ci-dessous est alors détecté tout seul.
+*/
+const CUSTOM_PROXY = ''; // ex. 'https://jobflow-proxy.moncompte.workers.dev/?url='
+
+// Proxy same-origin éventuel : /proxy/linkedin?url=...
+// - sur http://127.0.0.1:8787 (node proxy/local-proxy.mjs) : il répond ;
+// - sur GitHub Pages : 404 instantané, ignoré sans conséquence.
+const HAS_LOCAL_PROXY = /^https?:$/.test(location.protocol);
+
+function localProxyUrl(target) {
+    if (!HAS_LOCAL_PROXY) return '';
+    return new URL('proxy/linkedin?url=' + encodeURIComponent(target), location.href).toString();
+}
+
+// Les proxys sont interrogés EN PARALLÈLE : le premier qui répond gagne
+// (les autres sont annulés). Inutile d'attendre les plus lents.
+const SEARCH_PROXIES = [
+    ...(HAS_LOCAL_PROXY ? [{ label: 'proxy local', kind: 'text', url: localProxyUrl }] : []),
+    ...(CUSTOM_PROXY ? [{ label: 'proxy perso', kind: 'text', url: u => CUSTOM_PROXY + encodeURIComponent(u) }] : []),
+    { label: 'allorigins', kind: 'json', url: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}` },
+];
 
 // Sources d'offres disponibles dans la modale de recherche.
 // - LinkedIn : nécessite un proxy CORS (fragile mais complet)
@@ -485,6 +561,9 @@ const SEARCH_SOURCES = {
     remotive: {
         label: 'Remotive',
         needsProxy: false,
+        // L'API Remotive ignore le paramètre `search` (vérifié : mêmes
+        // résultats pour « python » et pour une chaîne absurde) → filtrage local.
+        filterLocally: true,
         buildUrl: k => `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(k)}&limit=25`,
         parse: async text => {
             const d = JSON.parse(text);
@@ -493,6 +572,7 @@ const SEARCH_SOURCES = {
                 company: j.company_name || 'Inconnu',
                 location: j.candidate_required_location || '',
                 salary: j.salary || '',
+                tags: Array.isArray(j.tags) ? j.tags.join(', ') : String(j.tags || ''),
                 url: j.url || '',
                 datePosted: j.publication_date || '',
                 source: 'remotive',
@@ -502,6 +582,9 @@ const SEARCH_SOURCES = {
     arbeitnow: {
         label: 'Arbeitnow',
         needsProxy: false,
+        // Idem : le paramètre `search` est ignoré (300 offres renvoyées quelle
+        // que soit la requête) → filtrage local sur le titre / les tags.
+        filterLocally: true,
         buildUrl: k => `https://www.arbeitnow.com/api/job-board-api?search=${encodeURIComponent(k)}&page=1`,
         parse: async text => {
             const d = JSON.parse(text);
@@ -510,6 +593,7 @@ const SEARCH_SOURCES = {
                 company: j.company_name || 'Inconnu',
                 location: Array.isArray(j.location) ? j.location.join(', ') : String(j.location || ''),
                 salary: j.salary ? String(j.salary) : '',
+                tags: Array.isArray(j.tags) ? j.tags.join(', ') : String(j.tags || ''),
                 url: j.url || '',
                 datePosted: j.created_at || '',
                 source: 'arbeitnow',
@@ -519,17 +603,24 @@ const SEARCH_SOURCES = {
     jobicy: {
         label: 'Jobicy',
         needsProxy: false,
+        // Jobicy respecte bien son paramètre `tag` (0 résultat pour un tag
+        // inexistant) : pas besoin de refiltrer.
         buildUrl: k => `https://jobicy.com/api/v2/remote-jobs?count=20&tag=${encodeURIComponent(k)}`,
         parse: async text => {
             const d = JSON.parse(text);
             return (d.jobs || []).map(j => {
                 const min = j.salaryMin, max = j.salaryMax;
-                const salary = (min || max) ? `${min || ''}${min && max ? ' - ' : ''}${max || ''}`.trim() : '';
+                const currency = j.salaryCurrency || '';
+                const per = j.salaryPeriod === 'yearly' ? '/an' : (j.salaryPeriod === 'hourly' ? '/h' : '');
+                const salary = (min || max)
+                    ? `${min || ''}${min && max ? ' - ' : ''}${max || ''} ${currency} ${per}`.trim()
+                    : '';
                 return {
                     title: j.jobTitle || '',
                     company: j.companyName || 'Inconnu',
                     location: j.jobGeo || '',
                     salary,
+                    tags: [].concat(j.jobIndustry || [], j.jobLevel || []).join(', '),
                     url: j.url || '',
                     datePosted: j.pubDate || '',
                     source: 'jobicy',
@@ -545,8 +636,10 @@ let searchInFlight = false; // vrai tant qu'une recherche est en cours
 
 // Délais d'expiration (ms) — évitent de rester bloqué si un proxy ne répond pas
 // (surchargeables via window.__JOBFLOW_* pour les tests)
-const SEARCH_ATTEMPT_TIMEOUT_MS = window.__JOBFLOW_ATTEMPT_TIMEOUT__ || 10000; // par proxy
-const SEARCH_OVERALL_TIMEOUT_MS = window.__JOBFLOW_OVERALL_TIMEOUT__ || 30000; // pour toute la recherche
+// allorigins met régulièrement 10-25 s : un timeout trop court (10 s avant)
+// faisait échouer la recherche alors que la réponse arrivait juste après.
+const SEARCH_ATTEMPT_TIMEOUT_MS = window.__JOBFLOW_ATTEMPT_TIMEOUT__ || 25000; // par proxy
+const SEARCH_OVERALL_TIMEOUT_MS = window.__JOBFLOW_OVERALL_TIMEOUT__ || 45000; // pour toute la recherche
 
 function linkedinSearchUrl(keywords, location, distance, fTpr) {
     const params = new URLSearchParams({
@@ -559,34 +652,62 @@ function linkedinSearchUrl(keywords, location, distance, fTpr) {
     return `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params.toString()}`;
 }
 
+// URL de recherche « officielle » : s'ouvre dans un onglet, fonctionne toujours
+// (pas de CORS, pas de proxy, pas de scraping).
+function linkedinWebSearchUrl(keywords, location, fTpr) {
+    const params = new URLSearchParams({ keywords: keywords || '' });
+    if (location) params.set('location', location);
+    if (fTpr) params.set('f_TPR', fTpr);
+    return `https://www.linkedin.com/jobs/search/?${params.toString()}`;
+}
+
+// Interroge tous les proxys en parallèle et renvoie le premier HTML valide.
 async function fetchViaProxies(targetUrl, overallSignal) {
-    let lastError = null;
-    for (let round = 0; round < SEARCH_RETRIES; round++) {
-        for (const proxy of SEARCH_PROXIES) {
-            const controller = new AbortController();
-            const onOverallAbort = () => controller.abort();
-            // Délai d'expiration pour CETTE tentative : si le proxy ne répond pas,
-            // on passe au suivant au lieu de rester bloqué indéfiniment.
-            const timer = setTimeout(() => controller.abort(), SEARCH_ATTEMPT_TIMEOUT_MS);
-            if (overallSignal) overallSignal.addEventListener('abort', onOverallAbort);
+    if (!SEARCH_PROXIES.length) throw new Error('Aucun proxy configuré');
+
+    const attempts = SEARCH_PROXIES.map(async proxy => {
+        const controller = new AbortController();
+        const onOverallAbort = () => controller.abort();
+        if (overallSignal) overallSignal.addEventListener('abort', onOverallAbort, { once: true });
+        const timer = setTimeout(() => controller.abort(), SEARCH_ATTEMPT_TIMEOUT_MS);
+        try {
+            let res;
             try {
-                const res = await fetch(proxy.url(targetUrl), { signal: controller.signal });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const text = await proxy.parse(res);
-                if (typeof text === 'string' && text.trim().length > 50) return text;
-                throw new Error('Réponse vide');
+                res = await fetch(proxy.url(targetUrl), { signal: controller.signal });
             } catch (err) {
-                lastError = err;
-            } finally {
-                clearTimeout(timer);
-                if (overallSignal) overallSignal.removeEventListener('abort', onOverallAbort);
+                // Le navigateur masque la cause exacte d'un échec cross-origin
+                // (CORS, DNS, proxy bloqué…) : « Failed to fetch » / « Load failed ».
+                if (err && err.name === 'AbortError') throw new Error(`${proxy.label} : délai dépassé`);
+                throw new Error(`${proxy.label} : requête bloquée (réseau ou CORS)`);
             }
+            if (!res.ok) throw new Error(`${proxy.label} : HTTP ${res.status}`);
+
+            let text;
+            if (proxy.kind === 'json') {
+                const data = await res.json();
+                const code = data && data.status && data.status.http_code;
+                if (code && code >= 400) throw new Error(`${proxy.label} : LinkedIn a répondu ${code}`);
+                text = data ? data.contents : '';
+            } else {
+                text = await res.text();
+            }
+            if (typeof text !== 'string' || text.trim().length < 50) {
+                throw new Error(`${proxy.label} : réponse vide`);
+            }
+            return text;
+        } finally {
+            clearTimeout(timer);
+            if (overallSignal) overallSignal.removeEventListener('abort', onOverallAbort);
         }
-        if (overallSignal && overallSignal.aborted) break;
-        // Petite pause entre les passages pour laisser les proxys « respirer »
-        await new Promise(r => setTimeout(r, 400));
+    });
+
+    // Promise.any : la première tentative réussie l'emporte, les autres sont ignorées
+    try {
+        return await Promise.any(attempts);
+    } catch (err) {
+        const details = (err && err.errors ? err.errors : []).map(e => e.message).filter(Boolean);
+        throw new Error(details.join(' | ') || 'Aucun proxy disponible');
     }
-    throw lastError || new Error('Aucun proxy disponible');
 }
 
 function parseLinkedInResults(htmlText) {
@@ -597,10 +718,19 @@ function parseLinkedInResults(htmlText) {
         const linkEl = card.querySelector('a.base-card__full-link');
         if (!titleEl || !linkEl) return;
 
+        // L'ID du poste est normalement dans data-entity-urn, mais LinkedIn fait
+        // évoluer son balisage : on prévoit data-job-id puis l'URL du lien.
         const urnEl = card.querySelector('div.base-card');
         let jobId = null;
-        if (urnEl && urnEl.dataset.entityUrn) {
-            const m = urnEl.dataset.entityUrn.match(/urn:li:jobPosting:(\d+)/);
+        if (urnEl) {
+            const urn = urnEl.dataset.entityUrn || '';
+            const m = urn.match(/urn:li:jobPosting:(\d+)/);
+            if (m) jobId = m[1];
+            if (!jobId && urnEl.dataset.jobId) jobId = urnEl.dataset.jobId;
+        }
+        if (!jobId) {
+            const href = linkEl.getAttribute('href') || '';
+            const m = href.match(/-(\d{6,})(?:[?#]|$)/) || href.match(/\/jobs\/view\/(\d+)/);
             if (m) jobId = m[1];
         }
         if (!jobId) return;
@@ -635,20 +765,26 @@ function setSearchStatus(type, message) {
 }
 
 function renderSearchResults() {
-    const fresh = searchResults.filter(r => !addedSearchIds.has(r.url));
     searchResultsEl.hidden = searchResults.length === 0;
     if (searchResults.length === 0) return;
 
     searchResultsEl.innerHTML = searchResults.map((r, i) => {
-        const alreadyAdded = addedSearchIds.has(r.url);
+        const alreadyAdded = addedSearchIds.has(canonicalUrl(r.url));
         const dateHtml = r.datePosted ? `<span><i class="fa-regular fa-calendar"></i>${escapeHtml(r.datePosted.slice(0, 10))}</span>` : '';
         const salaryHtml = r.salary ? `<span><i class="fa-solid fa-money-bill-wave"></i>${escapeHtml(r.salary)}</span>` : '';
         const sourceLabel = SEARCH_SOURCES[r.source] ? SEARCH_SOURCES[r.source].label : (r.source || '');
         const sourceBadge = sourceLabel ? `<span class="result-source">${escapeHtml(sourceLabel)}</span>` : '';
+        const url = r.url ? normalizeUrl(r.url) : '';
+        const titleInner = `${sourceBadge}${escapeHtml(r.title)}`;
+        // Le titre ouvre l'annonce dans un nouvel onglet (comme le bouton « ouvrir »)
+        const titleHtml = url
+            ? `<a class="result-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
+                  title="Ouvrir l’annonce dans un nouvel onglet">${titleInner}<i class="fa-solid fa-arrow-up-right-from-square result-link-icon"></i></a>`
+            : titleInner;
         return `
-        <div class="result-item">
+        <div class="result-item${url ? ' is-clickable' : ''}"${url ? ` data-url="${escapeHtml(url)}"` : ''}>
             <div class="result-info">
-                <div class="result-title">${sourceBadge}${escapeHtml(r.title)}</div>
+                <div class="result-title">${titleHtml}</div>
                 <div class="result-meta">
                     <span class="result-company"><i class="fa-solid fa-building"></i>${escapeHtml(r.company)}</span>
                     ${r.location ? `<span><i class="fa-solid fa-location-dot"></i>${escapeHtml(r.location)}</span>` : ''}
@@ -656,33 +792,49 @@ function renderSearchResults() {
                     ${dateHtml}
                 </div>
             </div>
-            <button type="button" class="result-add ${alreadyAdded ? 'added' : ''}" data-idx="${i}"
-                    ${alreadyAdded ? 'disabled' : ''}>
-                <i class="fa-solid ${alreadyAdded ? 'fa-check' : 'fa-plus'}"></i>
-                ${alreadyAdded ? 'Ajoutée' : 'Ajouter'}
-            </button>
+            <div class="result-actions">
+                ${url ? `<a class="result-open" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"
+                        title="Ouvrir l’annonce dans un nouvel onglet" aria-label="Ouvrir l’annonce"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}
+                <button type="button" class="result-add ${alreadyAdded ? 'added' : ''}" data-idx="${i}"
+                        ${alreadyAdded ? 'disabled' : ''}>
+                    <i class="fa-solid ${alreadyAdded ? 'fa-check' : 'fa-plus'}"></i>
+                    ${alreadyAdded ? 'Ajoutée' : 'Ajouter'}
+                </button>
+            </div>
         </div>`;
     }).join('');
 
     searchResultsEl.querySelectorAll('.result-add:not(.added)').forEach(btn => {
         btn.addEventListener('click', () => addSearchResult(Number(btn.dataset.idx)));
     });
+
+    // Toute la ligne est cliquable pour ouvrir l'annonce (sauf le bouton Ajouter
+    // et les liens, qui gèrent déjà leur propre clic).
+    searchResultsEl.querySelectorAll('.result-item[data-url]').forEach(item => {
+        item.addEventListener('click', e => {
+            if (e.target.closest('a, button')) return;
+            window.open(item.dataset.url, '_blank', 'noopener');
+        });
+    });
 }
 
 function addSearchResult(index) {
     const result = searchResults[index];
-    if (!result || addedSearchIds.has(result.url)) return;
+    if (!result) return;
+    const key = canonicalUrl(result.url);
+    if (addedSearchIds.has(key)) return;
 
-    // Évite les doublons déjà présents dans le kanban
-    if (offers.some(o => o.url && o.url === result.url)) {
-        addedSearchIds.add(result.url);
+    // Évite les doublons déjà présents dans le kanban (URL canonique : les liens
+    // LinkedIn avec paramètres de tracking pointent vers la même offre)
+    if (offers.some(o => o.url && canonicalUrl(o.url) === key)) {
+        addedSearchIds.add(key);
         renderSearchResults();
         toast('Cette offre est déjà dans votre kanban', 'info');
         return;
     }
 
     offers.unshift({
-        id: crypto.randomUUID(),
+        id: newId(),
         title: result.title,
         company: result.company,
         location: result.location,
@@ -692,7 +844,7 @@ function addSearchResult(index) {
         status: 'nouvelle',
         createdAt: Date.now(),
     });
-    addedSearchIds.add(result.url);
+    addedSearchIds.add(key);
     saveOffers();
     renderBoard();
     renderSearchResults();
@@ -725,7 +877,7 @@ async function runSearch() {
     searchResults = [];
     addedSearchIds = new Set();
 
-    // Sécurité globale : quoi qu'il arrive, la recherche se termine (max 30 s)
+    // Sécurité globale : quoi qu'il arrive, la recherche se termine
     const overall = new AbortController();
     const overallTimer = setTimeout(() => overall.abort(), SEARCH_OVERALL_TIMEOUT_MS);
 
@@ -742,11 +894,19 @@ async function runSearch() {
         }
 
         searchResults = await source.parse(text);
+
+        // Certaines API ignorent le paramètre `search` : on refiltre sur le
+        // mot-clé pour éviter les résultats hors sujet (voir filterLocally).
+        if (source.filterLocally) {
+            const relevant = filterByKeywords(searchResults, keywords);
+            if (relevant.length) searchResults = relevant;
+        }
+
         // Attribue la source courante aux résultats qui n'en ont pas (ex. LinkedIn)
         searchResults.forEach(r => { if (!r.source) r.source = sourceKey; });
 
         // Marque comme déjà ajoutées les offres présentes dans le kanban
-        offers.forEach(o => { if (o.url) addedSearchIds.add(o.url); });
+        offers.forEach(o => { if (o.url) addedSearchIds.add(canonicalUrl(o.url)); });
 
         if (searchResults.length === 0) {
             setSearchStatus('empty', 'Aucun résultat trouvé. Essayez d’autres mots-clés, ou changez de source.');
@@ -757,10 +917,14 @@ async function runSearch() {
         }
     } catch (err) {
         console.error('Erreur de recherche :', err);
+        const detail = String((err && err.message) || err);
         if (source.needsProxy) {
-            setSearchStatus('error', 'LinkedIn est inaccessible via les proxys CORS publics en ce moment. Changez de source (Remotive, Arbeitnow, Jobicy) ou ajoutez les offres manuellement.');
+            const message = /\b429\b/.test(detail)
+                ? `LinkedIn limite temporairement les requêtes (HTTP 429). Patientez une minute, ou cliquez sur « Ouvrir sur LinkedIn ».`
+                : `LinkedIn n’a pas pu être lu via le proxy CORS (${detail}). Cliquez sur « Ouvrir sur LinkedIn » ou changez de source.`;
+            setSearchStatus('error', message);
         } else {
-            setSearchStatus('error', 'La recherche a échoué (API indisponible ou réseau). Réessayez dans quelques instants.');
+            setSearchStatus('error', `La recherche a échoué sur ${source.label} (${detail}). Réessayez ou changez de source.`);
         }
     } finally {
         clearTimeout(overallTimer);
@@ -799,17 +963,27 @@ searchForm.addEventListener('submit', e => {
     runSearch();
 });
 
+// « Ouvrir sur LinkedIn » : recherche officielle dans un nouvel onglet.
+// Aucun proxy, aucune limite : c'est le plan B garanti.
+document.getElementById('searchOpenLinkedIn').addEventListener('click', () => {
+    const keywords = document.getElementById('searchKeywords').value.trim() || 'développeur';
+    const location = document.getElementById('searchLocation').value.trim();
+    const fTpr = document.getElementById('searchDate').value;
+    window.open(linkedinWebSearchUrl(keywords, location, fTpr), '_blank', 'noopener');
+});
+
 searchAddAllBtn.addEventListener('click', () => {
-    const pending = searchResults.filter(r => !addedSearchIds.has(r.url));
+    const pending = searchResults.filter(r => !addedSearchIds.has(canonicalUrl(r.url)));
     if (pending.length === 0) { toast('Aucun nouveau résultat à ajouter', 'info'); return; }
-    // Ajoute une copie : on ré-indexe au fur et à mesure
-    [...pending].forEach(r => {
-        if (offers.some(o => o.url && o.url === r.url)) {
-            addedSearchIds.add(r.url);
+    let added = 0;
+    pending.forEach(r => {
+        const key = canonicalUrl(r.url);
+        if (offers.some(o => o.url && canonicalUrl(o.url) === key)) {
+            addedSearchIds.add(key);
             return;
         }
         offers.unshift({
-            id: crypto.randomUUID(),
+            id: newId(),
             title: r.title,
             company: r.company,
             location: r.location,
@@ -819,12 +993,15 @@ searchAddAllBtn.addEventListener('click', () => {
             status: 'nouvelle',
             createdAt: Date.now(),
         });
-        addedSearchIds.add(r.url);
+        addedSearchIds.add(key);
+        added++;
     });
     saveOffers();
     renderBoard();
     renderSearchResults();
-    toast(`${pending.length} offre(s) ajoutée(s) aux Nouvelles`, 'success');
+    toast(added > 0
+        ? `${added} offre(s) ajoutée(s) aux Nouvelles`
+        : 'Ces offres sont déjà dans votre kanban', added > 0 ? 'success' : 'info');
 });
 
 /* ─────────── Recherche & thème ─────────── */
